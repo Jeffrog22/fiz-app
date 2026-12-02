@@ -1,5 +1,14 @@
 # Changelog - Fiz! App
 
+## [v3.10.2] - 2026-12-02
+### Fix
+- **Bloqueio de lotação removido da aplicação de lotes de transferência de nível** (a lotação será resolvida internamente pelo professor — novas transferências manuais ou aceite da lotação)
+  - **Migration 037**: removido o bloco que marcava o item como `erro` com `Lotacao excedida na turma destino (X/Y)` quando a ocupação projetada da turma destino excedia a capacidade — o único erro de item restante é `conflito` (origem alterada desde a programação)
+  - **Migration 039 (nova)**: reabilita os 3 itens já marcados `erro` por lotação (Kamilly `jefqs04→jeftq01`, Luisa `danqs04→jeftq07`, Mateus `danqs04→jeftq07`) — devolve os itens para `pendente` e os 3 lotes de `aplicado` para `programado`, permitindo reaplicá-los pela interface
+  - Frontend inalterado: a projeção de lotação (⚠ na Visão geral e no modal) continua informativa; nenhum botão era desabilitado por lotação
+  - **Re-executar as migrations 037 e 039 no Supabase SQL Editor** após o deploy; depois, reaplicar os 3 lotes e o lote da Laura (`dantq02`, lotação 9/8) em Transferência → Lotes pendentes
+  - Teste de regressão invertido: `aplica mesmo com lotação excedida no destino (bloqueio removido)` (backend, mock da RPC atualizado)
+
 ## [v3.10.1] - 2026-12-02
 ### Fix
 - **RPC `aplicar_transferencia_lote` sempre recusava o lote** (`Lote nao esta disponivel para aplicacao` mesmo com status `programado`)

@@ -136,24 +136,8 @@ jest.mock('../supabaseClient', () => {
               resultados.push({ item_id: item.id, aluno_id: item.aluno_id, status: 'conflito', erro_mensagem: 'Origem alterada desde a programacao' });
               continue;
             }
-            // Valida lotação
-            const capacidade = (store.turmas.find((t) => t.grupo_id === item.turma_destino && t.tenant_id === lote.tenant_id) || {}).capacidade || 0;
-            const ocupacaoAtual = store.alunos.filter((a) => a.turma_id === item.turma_destino && a.tenant_id === lote.tenant_id && a.ativo).length;
-            const saidasDestino = store.transferencia_lote_item.filter(
-              (i) => i.lote_id === p_lote_id && i.turma_origem === item.turma_destino && i.status === 'aplicado' && i.id !== item.id,
-            ).length;
-            const entradasDestino = store.transferencia_lote_item.filter(
-              (i) => i.lote_id === p_lote_id && i.turma_destino === item.turma_destino && i.status === 'aplicado' && i.id !== item.id,
-            ).length + 1;
-            const projetado = ocupacaoAtual - saidasDestino + entradasDestino;
-            if (capacidade > 0 && projetado > capacidade) {
-              item.status = 'erro';
-              item.erro_mensagem = `Lotacao excedida na turma destino (${projetado}/${capacidade})`;
-              resultados.push({ item_id: item.id, aluno_id: item.aluno_id, status: 'erro', erro_mensagem: 'Lotacao excedida na turma destino' });
-              continue;
-            }
 
-            // Aplica
+            // Aplica (sem validação de lotação — bloqueio removido na v3.10.2)
             const aluno = store.alunos.find((a) => a.id === item.aluno_id);
             if (aluno) {
               aluno.turma_id = item.turma_destino;
@@ -719,9 +703,9 @@ describe('transferenciaLoteService', () => {
     expect(loteStore.status).not.toBe('aplicado');
   });
 
-  it('bloqueia por lotação excedida no destino', async () => {
+  it('aplica mesmo com lotação excedida no destino (bloqueio removido)', async () => {
     // marqq01 tem capacidade 5 e já tem aluno 4 (ativo)
-    // Vamos encher com mais alunos simulados
+    // Enche a turma para simular lotação excedida
     for (let i = 0; i < 4; i++) {
       store.alunos.push({ id: `ext${i}`, tenant_id: TENANT, nome: `Ext ${i}`, turma_id: 'marqq01', nivel: 'Iniciação', ativo: true });
       store.enrollment_period.push({ id: `epe${i}`, tenant_id: TENANT, aluno_id: `ext${i}`, turma_id: 'marqq01', nivel: 'Iniciação', motivo: 'matricula_inicial', data_inicio: '2026-09-01', data_fim: null, criado_em: '2026-09-01T00:00:00Z' });
@@ -739,10 +723,11 @@ describe('transferenciaLoteService', () => {
     avancarClock('2027-01-02');
     const resultado = await aplicarLote(lote.id, TENANT, PROFESSOR);
 
-    // 5 já ocupados + 2 entradas = 7 > capacidade 5 -> erro
-    expect(resultado.erros).toBeGreaterThan(0);
+    // 5 já ocupados + 2 entradas = 7 > capacidade 5, mas o bloqueio foi removido
+    expect(resultado.erros).toBe(0);
+    expect(resultado.aplicados).toBe(2);
     const loteStore = store.transferencia_lote.find((l) => l.id === lote.id)!;
-    expect(loteStore.status).not.toBe('aplicado');
+    expect(loteStore.status).toBe('aplicado');
   });
 
   it('contarPendentes retorna lotes programados', async () => {

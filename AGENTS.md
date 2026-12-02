@@ -1,4 +1,4 @@
-<!-- última-sessão: 2026-12-02 — Fix RPC aplicar lote: EXECUTE não altera FOUND (GET DIAGNOSTICS) → v3.10.1 -->
+<!-- última-sessão: 2026-12-02 — Remove bloqueio de lotação na aplicação de lotes (RPC 037 + reset 039) → v3.10.2 -->
 # AGENTS.md — Histórico Completo do Projeto
 
 ## Regras de Ouro
@@ -3871,3 +3871,36 @@ Regras:
 - **Usuário**: re-executar a 037 no Supabase SQL Editor (CREATE OR REPLACE, seguro) — **sem isso o fix não vale em produção**
 - Depois: aplicar os lotes `programado` (data efetiva 01/12 já vencida → liberados)
 - Observação de dados (fora do escopo): existem 3 lotes `cancelado` de `dantq03` com itens ainda `pendente` e um item com `turma_origem = turma_destino` (`dantq03`) — resíduos de tentativas anteriores, inofensivos pois lotes cancelados nunca são aplicados
+
+---
+
+## Sessão: 02/12/2026 — Remove bloqueio de lotação na aplicação de lotes de transferência → v3.10.2
+
+### O que foi feito
+- **Decisão do usuário**: "desconsidere o bloqueio por lotação; a lotação será resolvida posteriormente pelo professor com novas transferências manuais ou simplesmente aceite da lotação — processo interno"
+- **Diagnóstico (leituras REST, confirmado)**: exatamente **3 itens `erro`** em todo o sistema, todos por lotação legítima — Kamilly `jefqs04→jeftq01` (lote `70a4f47d`, "11/8"), Luisa `danqs04→jeftq07` (`38ea9ac9`, "9/8"), Mateus `danqs04→jeftq07` (`1d5fa4ee`, "9/8"); 0 `conflito`; alunos ficaram nas turmas de origem; lotes com itens `erro` ficam `aplicado` na RPC (sem retry); lote pendente da Laura (`9ea2196b`, `jeftq06→dantq02`, 9/8) falharia igual ao aplicar; nenhum dos 4 lotes tem conflito de nível; frontend nunca teve bloqueio por lotação (só ⚠ informativo)
+- **Migration 037 (edição)**: removido o bloco de validação de lotação do loop da RPC (cálculo de `v_capacidade`/`v_ocupacao_atual`/`v_saidas_destino`/`v_entradas_destino`/`v_total_projetado` + `IF ... status='erro'`) e as 5 variáveis do `DECLARE`; cabeçalho documenta que lotação não é validada (único erro de item restante = `conflito` por origem alterada); preservados origem/vigência de nível/`GREATEST`/`GET DIAGNOSTICS`/CAS/pragma
+- **Migration 039 (nova — `039_reset_lotacao_erro.sql`)**: (1) devolve para `programado` (zerando `confirmado_em`/`confirmado_por`) os lotes `aplicado` que tenham item `erro`; (2) devolve esses itens `erro` → `pendente` com `erro_mensagem = NULL` — pelos critérios, atinge exatamente os 3 lotes (sem UUIDs fixos); lotes cancelados não são tocados
+- **Testes backend**: mock da RPC perdeu o bloco de lotação (`transferenciaLoteService.test.ts`); teste `bloqueia por lotação excedida no destino` invertido para **`aplica mesmo com lotação excedida no destino (bloqueio removido)`** (`erros=0`, `aplicados=2`, lote `aplicado`)
+- **Frontend**: nenhuma mudança (nenhum botão dependia de lotação; ⚠ de projeção segue informativo)
+
+### Decisões
+- Bloqueio removido **na RPC** (único ponto real de bloqueio — service/frontend nunca bloquearam) — `fix:` → v3.10.2
+- Reset dos itens via migration 039 por critério (lotes `aplicado` com item `erro`), não por UUIDs — funciona em qualquer ambiente
+- Origem dos 3 itens bate com a matrícula atual e data efetiva 01/12 ≤ hoje → reaplicação pelo app funciona direto
+- `erro_parcial` (nunca atribuído pela RPC real) fora do escopo
+
+### Arquivos
+- `backend/src/migrations/037_apply_transferencia_lote_fn.sql` (−bloco de lotação, −5 variáveis, +cabeçalho)
+- `backend/src/migrations/039_reset_lotacao_erro.sql` (novo)
+- `backend/src/services/__tests__/transferenciaLoteService.test.ts` (mock −lotação, teste invertido)
+- `CHANGELOG.md` (v3.10.2), `AGENTS.md` (esta sessão)
+
+### Typecheck / Testes
+- Backend: 0 erros (`tsc --noEmit`) · **206/206** testes (jest)
+- Frontend: 0 erros (`tsc --noEmit`) — inalterado
+
+### Pendências / riscos conhecidos
+- **Usuário**: re-executar a **037** (CREATE OR REPLACE) e rodar a **039** no Supabase SQL Editor após o deploy
+- **Usuário no app**: reaplicar os 3 lotes (Kamilly, Luisa, Mateus) e aplicar o lote da Laura (`dantq02`) em Transferência → Lotes pendentes
+- A capacidade das turmas passa a exceder sem bloqueio por design — resolução interna do professor

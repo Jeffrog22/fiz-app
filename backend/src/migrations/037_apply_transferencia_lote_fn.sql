@@ -6,6 +6,11 @@
 -- a programou. A logica de nivel e opcional: se a migration 038 ainda nao foi
 -- executada, a funcao funciona exatamente como antes (sem mudanca de nivel).
 --
+-- NAO valida lotacao do destino (removido em 02/12/2026): a capacidade das
+-- turmas e resolvida internamente pelo professor (transferencias manuais ou
+-- aceite da lotacao). O unico erro de item restante e 'conflito' (origem
+-- alterada desde a programacao).
+--
 -- Execucao manual no Supabase SQL Editor apos o deploy.
 
 CREATE OR REPLACE FUNCTION aplicar_transferencia_lote(
@@ -30,11 +35,6 @@ DECLARE
   v_turma_destino TEXT;
   v_status_lote TEXT;
   v_rows_affected INT;
-  v_capacidade INT;
-  v_ocupacao_atual INT;
-  v_saidas_destino INT;
-  v_entradas_destino INT;
-  v_total_projetado INT;
   v_origem_atual TEXT;
   v_item RECORD;
   -- Mudanca de nivel da turma (opcional)
@@ -209,54 +209,6 @@ BEGIN
       aluno_id := v_item.aluno_id;
       status := 'conflito';
       erro_mensagem := 'Origem alterada desde a programacao';
-      RETURN NEXT;
-      CONTINUE;
-    END IF;
-
-    -- Valida lotacao da turma destino
-    SELECT t.capacidade INTO v_capacidade
-    FROM turmas t
-    WHERE t.tenant_id = v_tenant_id
-      AND t.grupo_id = v_item.turma_destino
-    LIMIT 1;
-
-    -- Ocupacao atual: alunos ativos na turma destino
-    SELECT COUNT(*) INTO v_ocupacao_atual
-    FROM alunos
-    WHERE turma_id = v_item.turma_destino
-      AND tenant_id = v_tenant_id
-      AND ativo = true;
-
-    -- Saidas da turma destino neste lote (ja processados neste mesmo lote)
-    SELECT COUNT(*) INTO v_saidas_destino
-    FROM transferencia_lote_item li
-    WHERE li.lote_id = p_lote_id
-      AND li.turma_origem = v_item.turma_destino
-      AND li.status = 'aplicado'
-      AND li.id <> v_item.id;
-
-    -- Entradas na turma destino neste lote (ja processados neste mesmo lote)
-    SELECT COUNT(*) INTO v_entradas_destino
-    FROM transferencia_lote_item li
-    WHERE li.lote_id = p_lote_id
-      AND li.turma_destino = v_item.turma_destino
-      AND li.status = 'aplicado'
-      AND li.id <> v_item.id;
-
-    -- O item atual entra na turma destino: conta mais 1
-    v_entradas_destino := v_entradas_destino + 1;
-
-    v_total_projetado := v_ocupacao_atual - v_saidas_destino + v_entradas_destino;
-
-    IF v_capacidade > 0 AND v_total_projetado > v_capacidade THEN
-      UPDATE transferencia_lote_item
-      SET status = 'erro', erro_mensagem = 'Lotacao excedida na turma destino (' || v_total_projetado || '/' || v_capacidade || ')'
-      WHERE id = v_item.id;
-
-      item_id := v_item.id;
-      aluno_id := v_item.aluno_id;
-      status := 'erro';
-      erro_mensagem := 'Lotacao excedida na turma destino';
       RETURN NEXT;
       CONTINUE;
     END IF;
