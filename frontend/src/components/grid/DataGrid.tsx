@@ -159,7 +159,7 @@ const DataGrid: React.FC<DataGridProps> = ({
     if (!alunoDestacado) return;
     const el = document.querySelector<HTMLElement>(`td[data-aluno-id="${alunoDestacado}"]`);
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }, [alunoDestacado]);
+  }, [alunoDestacado, alunos]);
 
   const [editandoAnotacao, setEditandoAnotacao] = useState<{
     alunoId: string;

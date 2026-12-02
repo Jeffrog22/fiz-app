@@ -1,5 +1,11 @@
 # Changelog - Fiz! App
 
+## [v3.10.3] - 2026-12-02
+### Fix
+- **Duplo clique no aluno na página Alunos leva à chamada correspondente** (`onDoubleClick` nativo na `<tr>`: navega para `/chamadas?turma=…&aluno=…`; clique único mantém a edição do modal; não navega em modos de seleção/alocação/rematrícula nem para visitante; aluno sem turma mostra toast)
+- **Ícone do filtro trocado para `FilterX` (lucide-react)** no botão "Limpar filtros e ordenação"
+- **Fix do scroll ao destacar aluno na chamada** (`DataGrid.tsx`: o `useEffect` do `alunoDestacado` agora depende também de `alunos`, re-executando quando as linhas carregam)
+
 ## [v3.10.2] - 2026-12-02
 ### Fix
 - **Bloqueio de lotação removido da aplicação de lotes de transferência de nível** (a lotação será resolvida internamente pelo professor — novas transferências manuais ou aceite da lotação)

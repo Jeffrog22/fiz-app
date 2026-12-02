@@ -8,7 +8,7 @@ import HorarioFiltroModal from '../components/modals/HorarioFiltroModal';
 import SearchInput from '../components/SearchInput';
 import type { Aluno, Professor, SavePayload, NotificacaoAceite } from '../types';
 import { calcIdade, calcIdadeDoAno, calcCategoria, normalizeSearch, sortTurmas, formatarNomeMobile, formatDateBR } from '../utils/formatters';
-import { Pencil, Unlink, Trash2, Printer, Check, X } from 'lucide-react';
+import { Pencil, Unlink, Trash2, Printer, Check, FilterX } from 'lucide-react';
 import { getTenantId, getTenantNome } from '../utils/tenant';
 import useIsTouchDevice from '../hooks/useIsTouchDevice';
 import { useDevLog } from '../hooks/useDevLog';
@@ -897,7 +897,7 @@ const Alunos: React.FC = () => {
             title="Limpar filtros e ordenação"
             aria-label="Limpar filtros e ordenação"
           >
-            <X size={12} />
+            <FilterX size={12} />
           </button>
         )}
         <span className="text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap">
@@ -1101,15 +1101,31 @@ const Alunos: React.FC = () => {
                 const categoria = calcCategoria(calcIdadeDoAno(a.data_nascimento));
                 const profNome = a.turma?.professor_id ? professorMap.get(a.turma.professor_id) : null;
                 return (
-                    <tr key={a.id} className={`hover:bg-gray-50 dark:hover:bg-gray-800 ${
+                    <tr
+                      key={a.id}
+                      className={`hover:bg-gray-50 dark:hover:bg-gray-800 ${
                       aceiteNotif?.aluno_id === a.id
                         ? 'bg-amber-50 dark:bg-amber-900/20'
                         : selectedIds.has(a.id)
                         ? 'bg-gray-100 dark:bg-gray-700/40'
                         : ''
-                    }`}>
+                    }`}
+                      onDoubleClick={() => {
+                        if (isVisitante) return;
+                        if (modoAlocacao || modoTransferencia || modoRematricula) return;
+                        if (!a.turma_id) {
+                          setAlunoSemTurma(a.nome);
+                          setTimeout(() => setAlunoSemTurma(null), 5000);
+                          return;
+                        }
+                        navigate(`/chamadas?turma=${encodeURIComponent(a.turma_id)}&aluno=${encodeURIComponent(a.id)}`);
+                      }}
+                    >
                     {(modoAlocacao || modoTransferencia || modoRematricula) && (
-                      <td className="px-2 py-2">
+                      <td
+                        className="px-2 py-2"
+                        onDoubleClick={(e) => e.stopPropagation()}
+                      >
                         <input
                           type="checkbox"
                           checked={selecaoAtiva.has(a.id)}
@@ -1124,18 +1140,12 @@ const Alunos: React.FC = () => {
                           ? 'text-amber-700 dark:text-amber-300'
                           : 'text-primary-600 dark:text-primary-400'
                       }`}
-                      title={isVisitante ? undefined : aceiteNotif?.aluno_id === a.id ? 'Aluno aceito em outra unidade — pode ser excluído' : 'clique para editar'}
+                      title={isVisitante ? undefined : aceiteNotif?.aluno_id === a.id ? 'Aluno aceito em outra unidade — pode ser excluído' : 'clique para editar · duplo clique para ver na chamada'}
                       onClick={() => {
                         if (isVisitante) return;
                         if (nomeClickTimerRef.current) {
                           clearTimeout(nomeClickTimerRef.current);
                           nomeClickTimerRef.current = null;
-                          if (!a.turma_id) {
-                            setAlunoSemTurma(a.nome);
-                            setTimeout(() => setAlunoSemTurma(null), 5000);
-                            return;
-                          }
-                          navigate(`/chamadas?turma=${encodeURIComponent(a.turma_id)}&aluno=${encodeURIComponent(a.id)}`);
                           return;
                         }
                         nomeClickTimerRef.current = setTimeout(() => {
@@ -1169,7 +1179,10 @@ const Alunos: React.FC = () => {
                             ? a.genero.charAt(0).toUpperCase() + a.genero.slice(1).replace('-', ' ')
                             : '-'}
                         </td>
-                        <td className={`px-3 py-2 text-right whitespace-nowrap ${tdTrunc}`}>
+                        <td
+                          className={`px-3 py-2 text-right whitespace-nowrap ${tdTrunc}`}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                        >
                           <button onClick={() => { setEditando(a); setModalOpen(true); }}
                             className="text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-200 ml-1 inline-flex items-center align-middle" title="Editar"><Pencil size={16} /></button>
                           {a.turma_id && (

@@ -3904,3 +3904,31 @@ Regras:
 - **Usuário**: re-executar a **037** (CREATE OR REPLACE) e rodar a **039** no Supabase SQL Editor após o deploy
 - **Usuário no app**: reaplicar os 3 lotes (Kamilly, Luisa, Mateus) e aplicar o lote da Laura (`dantq02`) em Transferência → Lotes pendentes
 - A capacidade das turmas passa a exceder sem bloqueio por design — resolução interna do professor
+
+---
+
+## Sessão: 02/12/2026 — Duplo clique aluno na chamada + ícone filtro Alunos → v3.10.3
+
+### O que foi feito
+- **Duplo clique no aluno na página Alunos leva à chamada correspondente** (`onDoubleClick` nativo na `<tr>`: navega para `/chamadas?turma=…&aluno=…`; clique único mantém a edição do modal; não navega em modos de seleção/alocação/rematrícula nem para visitante; aluno sem turma mostra toast `alunoSemTurma`)
+- **Ícone do filtro trocado para `FilterX` (lucide-react)** no botão "Limpar filtros e ordenação" — único uso de `X` no arquivo, import ajustado
+- **Fix do scroll ao destacar aluno na chamada** (`DataGrid.tsx`: o `useEffect` do `alunoDestacado` agora depende também de `alunos`, re-executando quando as linhas carregam e o `scrollIntoView` encontra o `td[data-aluno-id]`)
+
+### Decisões
+- Clique único no nome continua abrindo o modal de edição (timer 250ms); o 2º clique agora apenas cancela o timer — a navegação é exclusiva do `onDoubleClick` da linha, evitando duplo `navigate`
+- `stopPropagation` no `dblclick` da célula do checkbox e da célula de Ações (Editar/Desalocar/Remover) para não navegar acidentalmente
+- Não navega nos modos Alocação/Transferência/Rematrícula (preserva a seleção em andamento)
+- Visitante não navega
+- Tooltip do nome atualizado: "clique para editar · duplo clique para ver na chamada"
+
+### Arquivos
+- `frontend/src/pages/Alunos.tsx` (import `FilterX`, `onDoubleClick` na `<tr>`, `stopPropagation` checkbox/Ações, clique do nome só cancela o timer, tooltip, import ajuste)
+- `frontend/src/components/grid/DataGrid.tsx` (deps do efeito `alunoDestacado` + `alunos`)
+- `CHANGELOG.md` (v3.10.3), `AGENTS.md` (esta sessão)
+
+### Typecheck / Testes
+- Frontend: 0 erros (`tsc --noEmit`) · **165/165** testes (vitest) · `npm run build` limpo
+- Backend inalterado; sem migration
+
+### Pendências / riscos conhecidos
+- Execução das migrations 037/039 no Supabase (pendência do usuário da sessão v3.10.2) continua em aberto — não afeta esta correção
