@@ -3930,6 +3930,36 @@ Regras:
 - Frontend: 0 erros (`tsc --noEmit`) · **165/165** testes (vitest) · `npm run build` limpo
 - Backend inalterado; sem migration
 
+---
+
+## Sessão: 02/12/2026 — Filtros multisseleção por coluna no grid de Alunos → v3.10.5
+
+### O que foi feito
+- **Multisseleção por coluna em Alunos** (pedido: dropdown nos 2 — Nível e Horário — aplicando ao marcar/desmarcar):
+  - `columnFilters` migrado de `Record<string, string>` para **`Record<string, Set<string>>`** (Alunos.tsx) — um único mecanismo vale para todas as colunas
+  - Novo componente **`frontend/src/components/modals/ColunaFiltroMulti.tsx`**: dropdown inline no header com checkboxes, "Selecionar todos (N)", "Limpar", contador no botão (`Nível (2)`), fechamento por click-outside e **aplicação ao vivo** (`onMudar` a cada toggle)
+  - Novo helper **`mudarFiltroColuna(col, valores)`**: grava `Set` e **apaga a chave quando vazio** → `temFiltro` e "Limpar filtros" continuam corretos
+  - Header: `thFiltroMulti('nivel', 'Nível')` e `thFiltroMulti('horario', 'Horário')`; `Turma`, `Professor`, `Categoria` mantêm `<select>` único via `thFilter`, adaptado ao tipo Set (value = 1º elemento, onChange cria/remove Set de 1)
+  - `processed`: loop único `vals.has(getFilterValue(a, col))` (substitui igualdade exata + bloco separado de horário)
+- **Removidos**: `HorarioFiltroModal.tsx` (substituído pelo dropdown), `ColunaFiltroMultiModal.tsx` (criado na sessão e órfão — usuário escolheu dropdown), estados `horariosSelecionados`/`modalHorarioAberto`/`selecaoHorarioRascunho`, auxiliar `toggleRascunhoHorario` e `thFiltroHorario`
+
+### Decisões
+- **Dropdown inline** (não modal) para Nível e Horário — decisão do usuário
+- **Aplicação ao vivo** (sem botão Confirmar) — decisão do usuário
+- Horário unificado no mesmo componente genérico (modal separado removido)
+- Turma/Professor/Categoria permanecem seleção única (escopo pedido: só Nível e Horário)
+
+### Arquivos
+- `frontend/src/components/modals/ColunaFiltroMulti.tsx` (novo — dropdown multisseleção)
+- `frontend/src/components/modals/ColunaFiltroMultiModal.tsx` (deletado — órfão)
+- `frontend/src/components/modals/HorarioFiltroModal.tsx` (deletado — substituído)
+- `frontend/src/pages/Alunos.tsx` (tipo do estado, `mudarFiltroColuna`, `thFiltroMulti`, `thFilter` adaptado, header, `processed`, `temFiltro`, `limparFiltros`)
+- `CHANGELOG.md` (v3.10.5), `AGENTS.md` (esta sessão)
+
+### Typecheck / Testes
+- Frontend: 0 erros (`tsc --noEmit`) · **165/165** testes (vitest) · `npm run build` limpo
+- Backend inalterado; sem migration
+
 ### Pendências / riscos conhecidos
 - Execução das migrations 037/039 no Supabase (pendência do usuário da sessão v3.10.2) continua em aberto — não afeta esta correção
 

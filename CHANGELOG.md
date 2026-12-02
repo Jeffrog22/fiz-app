@@ -1,5 +1,15 @@
 # Changelog - Fiz! App
 
+## [v3.10.5] - 2026-12-02
+### Fix
+- **Filtros multisseleção por coluna no grid de Alunos (Nível e Horário)**
+  - `columnFilters` migrado de seleção única (`Record<string, string>`) para **multisseleção** (`Record<string, Set<string>>`) — um único mecanismo de filtro passa a valer para todas as colunas (o Horário já tinha multisseleção via `HorarioFiltroModal`, agora unificado)
+  - Novo componente **`ColunaFiltroMulti`**: dropdown inline no header com checkboxes, "Selecionar todos (N)", "Limpar", contador no botão (ex.: `Nível (2)`) e aplicação **ao vivo** a cada marcação/desmarcação
+  - `Nível` e `Horário` agora usam o dropdown multisseleção (`thFiltroMulti`); `Turma`, `Professor` e `Categoria` mantêm `<select>` único, adaptado ao novo tipo
+  - Filtro em `processed` unificado: itera `columnFilters` com `vals.has(getFilterValue(a, col))` (antes: igualdade exata + bloco separado de horário)
+  - Removidos `HorarioFiltroModal`, `ColunaFiltroMultiModal` (órfão) e os estados/auxiliares do modal de horário (`horariosSelecionados`, `modalHorarioAberto`, `selecaoHorarioRascunho`, `toggleRascunhoHorario`)
+  - Helper `mudarFiltroColuna` apaga a chave quando a seleção fica vazia — `temFiltro` e "Limpar filtros" seguem corretos
+
 ## [v3.10.4] - 2026-12-02
 ### Fix
 - **Duplo clique no aluno na página Alunos agora abre a aula correta do aluno** (não a primeira do dia)

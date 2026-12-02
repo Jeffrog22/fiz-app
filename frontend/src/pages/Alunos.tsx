@@ -4,7 +4,7 @@ import api from '../utils/api';
 import AlunoModal from '../components/modals/AlunoModal';
 import ImpressaoListaModal from '../components/modals/ImpressaoListaModal';
 import TransferenciaLoteReviewModal from '../components/modals/TransferenciaLoteReviewModal';
-import HorarioFiltroModal from '../components/modals/HorarioFiltroModal';
+import ColunaFiltroMulti from '../components/modals/ColunaFiltroMulti';
 import SearchInput from '../components/SearchInput';
 import type { Aluno, Professor, SavePayload, NotificacaoAceite } from '../types';
 import { calcIdade, calcIdadeDoAno, calcCategoria, normalizeSearch, sortTurmas, formatarNomeMobile, formatDateBR } from '../utils/formatters';
@@ -49,10 +49,7 @@ const Alunos: React.FC = () => {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [filtro, setFiltro] = useState(searchParams.get('search') || '');
-  const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
-  const [horariosSelecionados, setHorariosSelecionados] = useState<Set<string>>(new Set());
-  const [modalHorarioAberto, setModalHorarioAberto] = useState(false);
-  const [selecaoHorarioRascunho, setSelecaoHorarioRascunho] = useState<Set<string>>(new Set());
+  const [columnFilters, setColumnFilters] = useState<Record<string, Set<string>>>({});
   const [modalOpen, setModalOpen] = useState(false);
   const [editando, setEditando] = useState<Aluno | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -145,19 +142,9 @@ const Alunos: React.FC = () => {
 
   useEffect(() => { carregar(); }, [carregar]);
 
-  const toggleRascunhoHorario = (valor: string) => {
-    setSelecaoHorarioRascunho((prev) => {
-      const next = new Set(prev);
-      if (next.has(valor)) next.delete(valor);
-      else next.add(valor);
-      return next;
-    });
-  };
-
   const limparFiltros = () => {
     setFiltro('');
     setColumnFilters({});
-    setHorariosSelecionados(new Set());
     setSortRules([]);
   };
 
@@ -294,14 +281,9 @@ const Alunos: React.FC = () => {
       );
     }
 
-    for (const [col, val] of Object.entries(columnFilters)) {
-      if (!val || col === 'horario') continue;
-      data = data.filter((a) => getFilterValue(a, col) === val);
-    }
-
-    // Horário: multisseleção — mostra alunos de qualquer um dos horários selecionados
-    if (horariosSelecionados.size > 0) {
-      data = data.filter((a) => horariosSelecionados.has(getFilterValue(a, 'horario')));
+    for (const [col, vals] of Object.entries(columnFilters)) {
+      if (!vals || vals.size === 0) continue;
+      data = data.filter((a) => vals.has(getFilterValue(a, col)));
     }
 
     for (let i = sortRules.length - 1; i >= 0; i--) {
@@ -333,8 +315,16 @@ const Alunos: React.FC = () => {
   const temFiltro =
     !!filtro ||
     Object.keys(columnFilters).length > 0 ||
-    horariosSelecionados.size > 0 ||
     sortRules.length > 0;
+
+  const mudarFiltroColuna = (col: string, valores: string[]) => {
+    setColumnFilters((f) => {
+      const next = { ...f };
+      if (valores.length === 0) delete next[col];
+      else next[col] = new Set(valores);
+      return next;
+    });
+  };
 
   const editandoCols = isTouch && devEnabled;
   const fixarLayout = isTouch && largurasCols !== null;
@@ -688,86 +678,48 @@ const Alunos: React.FC = () => {
   const thFixo = fixarLayout || editandoCols ? `relative${fixarLayout ? ' overflow-hidden' : ''}` : '';
   const tdTrunc = fixarLayout ? 'truncate' : '';
 
-  const thFilter = (col: string, label: string) => (
-    <th className={`px-3 py-2 align-top ${thFixo}`}>
-      <div className="flex flex-col gap-1">
-        {thSort(col, label)}
-        <select
-          value={columnFilters[col] || ''}
-          onChange={(e) =>
-            setColumnFilters((f) => {
-              const next = { ...f };
-              if (e.target.value) next[col] = e.target.value;
-              else delete next[col];
-              return next;
-            })
-          }
-          className={`text-xs border rounded px-1 py-0.5 max-w-[110px] ${
-            columnFilters[col]
-              ? 'bg-primary-50 dark:bg-primary-900/30 border-primary-300 text-primary-700 dark:text-primary-300'
-              : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400'
-          }`}
-        >
-          <option value="">{label}</option>
-          {(uniqueValues[col] || []).map((v) => (
-            <option key={v} value={v}>{v}</option>
-          ))}
-        </select>
-      </div>
-      {colResizeHandle(col as ColunaCfg)}
-    </th>
-  );
-
-  const thFiltroHorario = () => {
-    const horarios = uniqueValues['horario'] || [];
-    const ativo = horariosSelecionados.size > 0;
-    const qtdSelecionados = horarios.filter((h) => horariosSelecionados.has(h)).length;
-
-    const abrirModalHorario = () => {
-      setSelecaoHorarioRascunho(new Set(horariosSelecionados));
-      setModalHorarioAberto(true);
-    };
-
-    const confirmarHorario = (selecionados: string[]) => {
-      setHorariosSelecionados(new Set(selecionados));
-      setModalHorarioAberto(false);
-    };
-
-    const cancelarHorario = () => {
-      setModalHorarioAberto(false);
-    };
-
+  const thFilter = (col: string, label: string) => {
+    const vals = columnFilters[col];
+    const valorAtual = vals && vals.size > 0 ? Array.from(vals)[0] : '';
     return (
-      <th className={`relative px-3 py-2 align-top ${thFixo}`}>
+      <th className={`px-3 py-2 align-top ${thFixo}`}>
         <div className="flex flex-col gap-1">
-          {thSort('horario', 'Horário')}
-          <button
-            type="button"
-            onClick={abrirModalHorario}
-            className={`flex items-center gap-1 text-xs border rounded px-1 py-0.5 max-w-[110px] text-left ${
-              ativo
+          {thSort(col, label)}
+          <select
+            value={valorAtual}
+            onChange={(e) => mudarFiltroColuna(col, e.target.value ? [e.target.value] : [])}
+            className={`text-xs border rounded px-1 py-0.5 max-w-[110px] ${
+              valorAtual
                 ? 'bg-primary-50 dark:bg-primary-900/30 border-primary-300 text-primary-700 dark:text-primary-300'
                 : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400'
             }`}
           >
-            Horário{qtdSelecionados > 0 && (
-              <span className="ml-1 text-[10px] font-semibold">
-                ({qtdSelecionados})
-              </span>
-            )}
-          </button>
-          <HorarioFiltroModal
-            open={modalHorarioAberto}
-            horarios={horarios}
-            selecionados={horariosSelecionados}
-            onConfirm={confirmarHorario}
-            onClose={cancelarHorario}
-          />
+            <option value="">{label}</option>
+            {(uniqueValues[col] || []).map((v) => (
+              <option key={v} value={v}>{v}</option>
+            ))}
+          </select>
         </div>
-        {colResizeHandle('horario')}
+        {colResizeHandle(col as ColunaCfg)}
       </th>
     );
   };
+
+  const thFiltroMulti = (col: string, label: string) => (
+    <th className={`px-3 py-2 align-top ${thFixo}`}>
+      <div className="flex flex-col gap-1">
+        {thSort(col, label)}
+        <ColunaFiltroMulti
+          coluna={col}
+          label={label}
+          valores={uniqueValues[col] || []}
+          selecionados={columnFilters[col] || new Set<string>()}
+          onMudar={(selecionados) => mudarFiltroColuna(col, selecionados)}
+        />
+      </div>
+      {colResizeHandle(col as ColunaCfg)}
+    </th>
+  );
 
   const selecaoAtiva = modoTransferencia ? selecaoTransferencia : selectedIds;
 
@@ -1081,9 +1033,9 @@ const Alunos: React.FC = () => {
                   </th>
                 )}
                 <th className={`text-left px-3 py-2 ${thFixo}`}>{thSort('nome', 'Nome')}{colResizeHandle('nome')}</th>
-                {thFilter('nivel', 'Nível')}
+                {thFiltroMulti('nivel', 'Nível')}
                 {thFilter('turma', 'Turma')}
-                {thFiltroHorario()}
+                {thFiltroMulti('horario', 'Horário')}
                 {thFilter('professor', 'Professor')}
                 {!isVisitante && (
                   <>
