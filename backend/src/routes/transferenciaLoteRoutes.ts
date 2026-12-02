@@ -6,6 +6,7 @@ import {
   listarNiveisPendentesHandler,
   atualizarLoteHandler,
   removerItemLoteHandler,
+  atualizarOrigemItemLoteHandler,
   cancelarLoteHandler,
   aplicarLoteHandler,
   contarPendentesHandler,
@@ -28,6 +29,7 @@ router.get('/niveis-pendentes', listarNiveisPendentesHandler);
 router.get('/lotes/:id', buscarLoteHandler);
 router.put('/lotes/:id', atualizarLoteHandler);
 router.delete('/lotes/:id/itens/:alunoId', removerItemLoteHandler);
+router.post('/lotes/:id/itens/:alunoId/atualizar-origem', atualizarOrigemItemLoteHandler);
 router.delete('/lotes/:id', cancelarLoteHandler);
 router.post('/lotes/:id/aplicar', aplicarLoteHandler);
 

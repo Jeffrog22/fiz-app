@@ -195,6 +195,7 @@ import {
   buscarLote,
   atualizarLote,
   removerItemLote,
+  atualizarOrigemItemLote,
   cancelarLote,
   aplicarLote,
   contarPendentes,
@@ -496,6 +497,127 @@ describe('transferenciaLoteService', () => {
 
     // Mesmo estando em 'aplicando' (nao esta em STATUS_ATIVOS), a remocao e rejeitada
     await expect(removerItemLote(lote.id, 'a1', TENANT)).rejects.toThrow(/nao esta disponível para modificacao/);
+  });
+
+  describe('atualizarOrigemItemLote', () => {
+    /** Transfere o aluno manualmente para outra turma (aluno + periodo aberto) */
+    const transferirManualmente = (alunoId: string, novaTurma: string) => {
+      store.alunos.find((a) => a.id === alunoId)!.turma_id = novaTurma;
+      const periodo = store.enrollment_period.find(
+        (e) => e.aluno_id === alunoId && e.data_fim === null,
+      )!;
+      periodo.turma_id = novaTurma;
+    };
+
+    it('atualiza a origem do item para a turma vigente do periodo aberto', async () => {
+      const lote = await criarLote(TENANT, PROFESSOR, {
+        turma_destino: 'marqq01',
+        data_efetiva: '2027-01-01',
+        itens: [{ aluno_id: 'a1', turma_destino: 'marqq01' }],
+      });
+
+      // Transferencia manual apos a programacao: origem ficou defasada
+      transferirManualmente('a1', 'jeftq02');
+
+      const resultado = await atualizarOrigemItemLote(lote.id, 'a1', TENANT);
+
+      expect(resultado.turma_origem).toBe('jeftq02');
+      const item = store.transferencia_lote_item.find(
+        (i) => i.lote_id === lote.id && i.aluno_id === 'a1',
+      )!;
+      expect(item.turma_origem).toBe('jeftq02');
+      expect(item.status).toBe('pendente');
+    });
+
+    it('rejeita quando o aluno ja esta na turma de destino', async () => {
+      const lote = await criarLote(TENANT, PROFESSOR, {
+        turma_destino: 'marqq01',
+        data_efetiva: '2027-01-01',
+        itens: [{ aluno_id: 'a1', turma_destino: 'marqq01' }],
+      });
+
+      transferirManualmente('a1', 'marqq01');
+
+      await expect(atualizarOrigemItemLote(lote.id, 'a1', TENANT)).rejects.toThrow(
+        /ja esta na turma de destino/,
+      );
+      const item = store.transferencia_lote_item.find(
+        (i) => i.lote_id === lote.id && i.aluno_id === 'a1',
+      )!;
+      expect(item.turma_origem).toBe('jeftq01'); // sem alteracao
+    });
+
+    it('rejeita aluno excluido (sem periodo aberto)', async () => {
+      const lote = await criarLote(TENANT, PROFESSOR, {
+        turma_destino: 'marqq01',
+        data_efetiva: '2027-01-01',
+        itens: [{ aluno_id: 'a1', turma_destino: 'marqq01' }],
+      });
+
+      store.alunos.find((a) => a.id === 'a1')!.ativo = false;
+
+      await expect(atualizarOrigemItemLote(lote.id, 'a1', TENANT)).rejects.toThrow(
+        /Aluno excluido/,
+      );
+    });
+
+    it('rejeita aluno sem periodo de matricula aberto', async () => {
+      const lote = await criarLote(TENANT, PROFESSOR, {
+        turma_destino: 'marqq01',
+        data_efetiva: '2027-01-01',
+        itens: [{ aluno_id: 'a1', turma_destino: 'marqq01' }],
+      });
+
+      store.enrollment_period = store.enrollment_period.filter(
+        (e) => !(e.aluno_id === 'a1' && e.data_fim === null),
+      );
+
+      await expect(atualizarOrigemItemLote(lote.id, 'a1', TENANT)).rejects.toThrow(
+        /sem periodo de matricula ativo/,
+      );
+    });
+
+    it('rejeita item que nao esta pendente', async () => {
+      const lote = await criarLote(TENANT, PROFESSOR, {
+        turma_destino: 'marqq01',
+        data_efetiva: '2027-01-01',
+        itens: [{ aluno_id: 'a1', turma_destino: 'marqq01' }],
+      });
+
+      store.transferencia_lote_item.find(
+        (i) => i.lote_id === lote.id && i.aluno_id === 'a1',
+      )!.status = 'conflito';
+
+      await expect(atualizarOrigemItemLote(lote.id, 'a1', TENANT)).rejects.toThrow(
+        /Item nao encontrado ou nao esta pendente/,
+      );
+    });
+
+    it('rejeita quando o lote nao esta ativo', async () => {
+      const lote = await criarLote(TENANT, PROFESSOR, {
+        turma_destino: 'marqq01',
+        data_efetiva: '2027-01-01',
+        itens: [{ aluno_id: 'a1', turma_destino: 'marqq01' }],
+      });
+
+      store.transferencia_lote.find((l) => l.id === lote.id)!.status = 'aplicado';
+
+      await expect(atualizarOrigemItemLote(lote.id, 'a1', TENANT)).rejects.toThrow(
+        /nao esta disponível para modificacao/,
+      );
+    });
+
+    it('rejeita lote de outra unidade (tenant)', async () => {
+      const lote = await criarLote(TENANT, PROFESSOR, {
+        turma_destino: 'marqq01',
+        data_efetiva: '2027-01-01',
+        itens: [{ aluno_id: 'a1', turma_destino: 'marqq01' }],
+      });
+
+      await expect(atualizarOrigemItemLote(lote.id, 'a1', 'outra-unidade')).rejects.toThrow(
+        /Lote nao encontrado/,
+      );
+    });
   });
 
   it('cancela lote pendente', async () => {

@@ -365,3 +365,28 @@ export function projetarLotacaoDestino(params: {
     vagas_restantes: capacidade === null ? null : capacidade - projetado,
   };
 }
+
+/** Situacao de um item pendente em relacao ao estado atual do aluno. */
+export type DivergenciaItemLote =
+  | { tipo: 'ok' }
+  | { tipo: 'excluido' }
+  | { tipo: 'sem-turma' }
+  | { tipo: 'ja-no-destino'; turmaAtual: string }
+  | { tipo: 'origem-divergente'; turmaAtual: string };
+
+/**
+ * Compara a origem programada do item com o estado atual do aluno.
+ * A lista de alunos da pagina carrega apenas ativos (`ativo=true`):
+ * aluno ausente da lista = excluido.
+ */
+export function statusDivergenciaItem(
+  item: { turma_origem: string; turma_destino: string },
+  aluno: { ativo?: boolean; turma_id?: string | null } | undefined,
+): DivergenciaItemLote {
+  if (!aluno || aluno.ativo === false) return { tipo: 'excluido' };
+  const atual = aluno.turma_id || null;
+  if (!atual) return { tipo: 'sem-turma' };
+  if (atual === item.turma_destino) return { tipo: 'ja-no-destino', turmaAtual: atual };
+  if (atual !== (item.turma_origem || null)) return { tipo: 'origem-divergente', turmaAtual: atual };
+  return { tipo: 'ok' };
+}

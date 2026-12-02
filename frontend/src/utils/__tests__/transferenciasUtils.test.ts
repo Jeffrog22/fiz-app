@@ -12,6 +12,7 @@ import {
   projetarComposicoes,
   projetarLotacaoDestino,
   sequenciaTurmasProfessor,
+  statusDivergenciaItem,
 } from '../transferenciasUtils';
 import type {
   Aluno,
@@ -335,4 +336,38 @@ test('calcularVisaoGeral exibe o nivel projetado e o conflito', () => {
   expect(destino.nivel).toBe('4');
   expect(destino.nivel_projetado).toBe('3');
   expect(destino.conflito_nivel).toBe(false);
+});
+
+test('statusDivergenciaItem: origem compativel com o aluno atual', () => {
+  expect(
+    statusDivergenciaItem(item(), aluno({ id: 'a1', turma_id: 'jeftq01' })),
+  ).toEqual({ tipo: 'ok' });
+});
+
+test('statusDivergenciaItem: aluno ausente da lista = excluido', () => {
+  expect(statusDivergenciaItem(item(), undefined)).toEqual({ tipo: 'excluido' });
+});
+
+test('statusDivergenciaItem: aluno inativo = excluido', () => {
+  expect(
+    statusDivergenciaItem(item(), aluno({ id: 'a1', ativo: false, turma_id: 'jeftq01' })),
+  ).toEqual({ tipo: 'excluido' });
+});
+
+test('statusDivergenciaItem: aluno sem turma = sem-turma', () => {
+  expect(
+    statusDivergenciaItem(item(), { ativo: true, turma_id: null }),
+  ).toEqual({ tipo: 'sem-turma' });
+});
+
+test('statusDivergenciaItem: aluno ja na turma de destino = ja-no-destino', () => {
+  expect(
+    statusDivergenciaItem(item(), aluno({ id: 'a1', turma_id: 'marqq01' })),
+  ).toEqual({ tipo: 'ja-no-destino', turmaAtual: 'marqq01' });
+});
+
+test('statusDivergenciaItem: origem defasada = origem-divergente com a turma atual', () => {
+  expect(
+    statusDivergenciaItem(item({ turma_origem: 'jeftq01', turma_destino: 'marqq01' }), aluno({ id: 'a1', turma_id: 'jeftq02' })),
+  ).toEqual({ tipo: 'origem-divergente', turmaAtual: 'jeftq02' });
 });

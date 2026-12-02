@@ -1,4 +1,4 @@
-<!-- última-sessão: 2026-11-12 — Ícones do menu recolhido ampliados para 48px + guia visual único → v3.2.0/v3.3.0 -->
+<!-- última-sessão: 2026-12-02 — Transferência de nível: RPC corrigida (pragma + GREATEST) + atualizar origem de itens → v3.10.0 -->
 # AGENTS.md — Histórico Completo do Projeto
 
 ## Regras de Ouro
@@ -3795,3 +3795,48 @@ Regras:
 - Causa: versão vem da tag e detalhes vêm do primeiro registro do changelog, parado em v3.9.3.
 - Completadas notas v3.9.4 a v3.9.9. Build inclui assunto/data do commit quando a versão não tem seção no Markdown.
 - Verificação: 8 testes do changelog passaram. Checagem isolada tsconfig.node encontra erros de configuração/tipagem já existentes (include, navigateFallback e test).
+
+---
+
+## Sessão: 02/12/2026 — Transferência de nível: RPC corrigida + atualizar origem de itens → v3.10.0
+
+### O que foi feito
+- **RPC `aplicar_transferencia_lote` (migration 037)**
+  - pragma `#variable_conflict use_column` após `AS $$` antes do DECLARE (sem `;`, sintaxe `pl_gram.y` confirmada) + qualificações restantes — fecha o erro `column reference "status" is ambiguous` (produção roda a versão antiga `824beb8`)
+  - **Fix `GREATEST`** no fechamento do `enrollment_period` (~L284-293): `data_fim = GREATEST(enrollment_period.data_inicio, (v_data_efetiva - INTERVAL '1 day')::date)` — se o período começou na data efetiva (transferência manual no mesmo dia), fecha no próprio início (1 dia) em vez de data anterior ao início (período invertido). Convenção manual fecha em `today` (sobreposição same-day); RPC fechava em `data_efetiva - 1`
+  - Bloco 1c.3 (vigência) **não** recebeu GREATEST: os 10 lotes ativos têm `mudar_nivel_turma = false` (verificado via SQL read-only) — fora do escopo "somente conflitos atuais"
+- **Novo endpoint backend**: `POST /transferencias-nivel/lotes/:id/itens/:alunoId/atualizar-origem`
+  - `atualizarOrigemItemLote` (service): lock do lote sem filtro de status → revalida `STATUS_ATIVOS` → item `pendente` → aluno do tenant `ativo` → período aberto (`data_fim IS NULL`, mais recente) → guard `turma_id === turma_destino` (400 "retire o item") → guard sem período (400 "retire o item") → UPDATE `turma_origem = periodo.turma_id`; retorna `{ turma_origem }`
+  - Handler com os mesmos guards tenant/visitante do `removerItemLoteHandler`; rota registrada após `DELETE /lotes/:id/itens/:alunoId`
+- **Frontend**
+  - Helper puro `statusDivergenciaItem(item, aluno)` em `transferenciasUtils.ts` → `ok | excluido | sem-turma | ja-no-destino | origem-divergente` (aluno ausente do mapa = excluído, pois a página carrega `GET /alunos?ativo=true`)
+  - `TransferenciasNivel.tsx`: memo `alunoPorId`; badges na coluna Situação (só `status === 'pendente'`); coluna Origem mostra `(atual: X)` quando divergente; botão 🔄 `RefreshCw` (âmbar) "Atualizar origem" com confirm; handler `atualizarOrigem` → POST → `carregar()` + `abrirLote()`
+- **Testes**: backend `+7` (atualiza origem, bloqueia já-no-destino/excluído/sem-período/item-não-pendente/lote-inativo/tenant errado) · frontend `+6` (ok/excluído ausente/inativo/sem-turma/ja-no-destino/origem-divergente)
+
+### Decisões
+- Grupo B respondido pelo usuário: **"Atualizar origem + aplicar"** → Laura→dantq02, Luisa/Mateus→jeftq07 (exige o GREATEST)
+- Guard já-no-destino em vez de atualizar (aplicar criaria período redundante/inversão) — orienta a retirada
+- Aluno ausente de `alunos` (carregado com `ativo=true`) = excluído — sem query extra
+- Bloqueios de `criarLote`/elegibilidade descartados pelo usuário ("criar normalmente")
+- Escopo: somente conflitos atuais (10 lotes, 12 itens); 0 lotes aplicados → 0409/037 seguros
+
+### Arquivos
+- `backend/src/migrations/037_apply_transferencia_lote_fn.sql` (pragma + qualificações + GREATEST)
+- `backend/src/services/transferenciaLoteService.ts` (+`atualizarOrigemItemLote`)
+- `backend/src/controllers/transferenciaLoteController.ts` (+handler)
+- `backend/src/routes/transferenciaLoteRoutes.ts` (+rota POST)
+- `backend/src/services/__tests__/transferenciaLoteService.test.ts` (+7)
+- `frontend/src/utils/transferenciasUtils.ts` (+`statusDivergenciaItem`, `DivergenciaItemLote`)
+- `frontend/src/utils/__tests__/transferenciasUtils.test.ts` (+6)
+- `frontend/src/pages/TransferenciasNivel.tsx` (+badges, +botão, +handler, +memo)
+- `CHANGELOG.md` (v3.10.0), `AGENTS.md` (esta sessão)
+
+### Typecheck / Testes
+- Backend: 0 erros (`tsc --noEmit`) · **206/206** testes (jest)
+- Frontend: 0 erros (`tsc --noEmit`) · **165/165** testes (vitest) · `npm run build` limpo
+- `git diff --check` sem erros de whitespace
+
+### Pendências / riscos conhecidos
+- **Usuário**: re-executar a 037 no Supabase SQL Editor (CREATE OR REPLACE, seguro) e fazer deploy backend + frontend
+- **Usuário no app**: retirar 7 itens (6 excluídos: Daniel/Suzana/Nayla/Pedro/Alice/João + Ana Clara já-no-destino) → atualizar origem de Laura/Luisa/Mateus → aplicar os lotes
+- 12 itens não corrigidos antes de aplicar viram `conflito` permanente (sem retry) e o lote fecha como `aplicado`

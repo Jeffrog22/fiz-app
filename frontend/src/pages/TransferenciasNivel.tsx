@@ -21,9 +21,10 @@ import {
   coletarMovimentos,
   hojeSaoPaulo,
   isLoteAtivo,
+  statusDivergenciaItem,
   type MovimentoTransferencia,
 } from '../utils/transferenciasUtils';
-import { Pencil, Trash2, UserPlus, Play, ShieldAlert, Clock, X, LayoutGrid, CalendarRange, List, ClipboardList } from 'lucide-react';
+import { Pencil, Trash2, UserPlus, Play, ShieldAlert, Clock, X, LayoutGrid, CalendarRange, List, ClipboardList, RefreshCw } from 'lucide-react';
 
 const STATUS_LABEL: Record<StatusTransferenciaLote, string> = {
   programado: 'Programado',
@@ -200,6 +201,13 @@ const TransferenciasNivel: React.FC = () => {
     return pendenciasNivel.find((p) => p.id === loteSelecionado.nivel_pendencia_id) || null;
   }, [pendenciasNivel, loteSelecionado]);
 
+  /** Alunos ativos por id — usado para sinalizar divergências nos itens do lote. */
+  const alunoPorId = useMemo(() => {
+    const mapa = new Map<string, Aluno>();
+    for (const a of alunos) mapa.set(a.id, a);
+    return mapa;
+  }, [alunos]);
+
   const lotesFiltrados = useMemo(() => {    const base =
       filtroStatus === 'pendentes'
         ? lotesPendentes
@@ -322,6 +330,26 @@ const TransferenciasNivel: React.FC = () => {
       window.dispatchEvent(new CustomEvent('transferencias:contagem-mudou'));
     } catch (err: any) {
       alert(err?.response?.data?.error || 'Erro ao retirar aluno do lote');
+    }
+  };
+
+  const atualizarOrigem = async (item: TransferenciaLoteItem) => {
+    if (!loteSelecionado) return;
+    if (
+      !confirm(
+        `Atualizar a origem de ${item.aluno_nome || 'o aluno'} para a turma atual dele?\n\n` +
+          `O lote passará a movê-lo da turma atual até ${item.turma_destino}.`,
+      )
+    )
+      return;
+    try {
+      await api.post(
+        `/transferencias-nivel/lotes/${loteSelecionado.id}/itens/${item.aluno_id}/atualizar-origem`,
+      );
+      await carregar();
+      await abrirLote(loteSelecionado);
+    } catch (err: any) {
+      alert(err?.response?.data?.error || 'Erro ao atualizar origem do item');
     }
   };
 
@@ -776,31 +804,76 @@ const TransferenciasNivel: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody>
-                      {itensLote.map((item) => (
-                        <tr key={item.id} className="border-b border-gray-100 dark:border-gray-700">
-                          <td className="py-2 text-gray-800 dark:text-gray-200">{item.aluno_nome || '—'}</td>
-                          <td className="py-2 text-gray-600 dark:text-gray-400">{item.turma_origem || '—'}</td>
-                          <td className="py-2 text-gray-600 dark:text-gray-400">{item.turma_destino}</td>
-                          <td className="py-2">
-                            <span className="text-xs text-gray-600 dark:text-gray-400">
-                              {STATUS_ITEM_LABEL[item.status]}
-                              {item.erro_mensagem ? ` — ${item.erro_mensagem}` : ''}
-                            </span>
-                          </td>
-                          <td className="py-2 text-right">
-                            {!isVisitante && item.status === 'pendente' && (
-                              <button
-                                type="button"
-                                onClick={() => removerItem(item)}
-                                className="text-red-500 hover:text-red-700 dark:text-red-400"
-                                title="Retirar do lote"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                      {itensLote.map((item) => {
+                        const divergencia =
+                          item.status === 'pendente'
+                            ? statusDivergenciaItem(item, alunoPorId.get(item.aluno_id))
+                            : { tipo: 'ok' as const };
+                        return (
+                          <tr key={item.id} className="border-b border-gray-100 dark:border-gray-700">
+                            <td className="py-2 text-gray-800 dark:text-gray-200">{item.aluno_nome || '—'}</td>
+                            <td className="py-2 text-gray-600 dark:text-gray-400">
+                              {item.turma_origem || '—'}
+                              {divergencia.tipo === 'origem-divergente' && (
+                                <span className="ml-1 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                                  (atual: {divergencia.turmaAtual})
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 text-gray-600 dark:text-gray-400">{item.turma_destino}</td>
+                            <td className="py-2">
+                              <div className="flex flex-wrap items-center gap-1">
+                                {item.status === 'pendente' && divergencia.tipo === 'excluido' && (
+                                  <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300">
+                                    Excluído
+                                  </span>
+                                )}
+                                {item.status === 'pendente' && divergencia.tipo === 'ja-no-destino' && (
+                                  <span className="rounded-full bg-green-100 px-1.5 py-0.5 text-[10px] font-medium text-green-700 dark:bg-green-900/30 dark:text-green-300">
+                                    Já no destino
+                                  </span>
+                                )}
+                                {item.status === 'pendente' && divergencia.tipo === 'sem-turma' && (
+                                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                                    Sem turma
+                                  </span>
+                                )}
+                                {item.status === 'pendente' && divergencia.tipo === 'origem-divergente' && (
+                                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                                    Origem divergente
+                                  </span>
+                                )}
+                                <span className="text-xs text-gray-600 dark:text-gray-400">
+                                  {STATUS_ITEM_LABEL[item.status]}
+                                  {item.erro_mensagem ? ` — ${item.erro_mensagem}` : ''}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-2 text-right whitespace-nowrap">
+                              {!isVisitante && item.status === 'pendente' && divergencia.tipo === 'origem-divergente' && (
+                                <button
+                                  type="button"
+                                  onClick={() => atualizarOrigem(item)}
+                                  className="mr-2 text-amber-600 hover:text-amber-800 dark:text-amber-400"
+                                  title={`Atualizar origem para ${divergencia.turmaAtual}`}
+                                >
+                                  <RefreshCw size={14} />
+                                </button>
+                              )}
+                              {!isVisitante && item.status === 'pendente' && (
+                                <button
+                                  type="button"
+                                  onClick={() => removerItem(item)}
+                                  className="text-red-500 hover:text-red-700 dark:text-red-400"
+                                  title="Retirar do lote"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                       {itensLote.length === 0 && (
                         <tr>
                           <td colSpan={5} className="py-6 text-center text-gray-500 dark:text-gray-400">

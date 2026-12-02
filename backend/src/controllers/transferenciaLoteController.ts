@@ -5,6 +5,7 @@ import {
   buscarLote,
   atualizarLote,
   removerItemLote,
+  atualizarOrigemItemLote,
   cancelarLote,
   aplicarLote,
   contarPendentes,
@@ -149,6 +150,32 @@ export async function removerItemLoteHandler(
 
   try {
     const resultado = await removerItemLote(loteId, alunoId, tenantId);
+    res.status(200).json(resultado);
+  } catch (err: any) {
+    next(err);
+  }
+}
+
+export async function atualizarOrigemItemLoteHandler(
+  req: TenantRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const tenantId = req.tenantId;
+  const professorId = req.professorId;
+  const { id: loteId, alunoId } = req.params;
+
+  if (!tenantId) {
+    res.status(400).json({ error: 'Tenant nao identificado' });
+    return;
+  }
+  if (!professorId || professorId === 'visitante') {
+    res.status(403).json({ error: 'Visitante nao pode modificar transferencias' });
+    return;
+  }
+
+  try {
+    const resultado = await atualizarOrigemItemLote(loteId, alunoId, tenantId);
     res.status(200).json(resultado);
   } catch (err: any) {
     next(err);

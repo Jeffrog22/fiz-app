@@ -1,5 +1,16 @@
 # Changelog - Fiz! App
 
+## [v3.10.0] - 2026-12-02
+### Feat
+- **Transferência de nível: correção de itens desatualizados no app**
+  - Novo endpoint `POST /transferencias-nivel/lotes/:id/itens/:alunoId/atualizar-origem`: atualiza a origem de um item pendente para a turma vigente do aluno (período de matrícula aberto), com validações de lote ativo, item pendente, aluno ativo e bloqueio quando o aluno já está na turma de destino (orienta a retirada)
+  - Grid de itens do lote ganha **badges de divergência**: Excluído, Já no destino, Sem turma, Origem divergente (com a turma atual ao lado da origem programada)
+  - Botão 🔄 **Atualizar origem** nos itens com origem divergente (oculto no Modo Visitante); ao atualizar, a visão geral e os movimentos são recalculados
+  - Helper puro `statusDivergenciaItem` (frontend) classifica cada item pendente: ok, excluido, sem-turma, ja-no-destino, origem-divergente
+- **RPC `aplicar_transferencia_lote` (migration 037)**
+  - pragma `#variable_conflict use_column` + qualificações em todas as queries — corrige o erro `column reference "status" is ambiguous`
+  - `GREATEST(data_inicio, data_efetiva - 1)` no fechamento do período de matrícula — evita período invertido quando a transferência manual começou no mesmo dia da data efetiva
+
 ## [v3.9.9] - 2026-11-19
 ### Fix
 - Tutorial mantém o progresso entre páginas, com destaques que acompanham o carregamento, blur e barra de progresso.

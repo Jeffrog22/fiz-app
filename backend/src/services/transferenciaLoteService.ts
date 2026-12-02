@@ -601,6 +601,94 @@ export async function removerItemLote(
   };
 }
 
+export interface ResultadoAtualizacaoOrigemItemLote {
+  turma_origem: string;
+}
+
+/**
+ * Atualiza a turma de origem de um item pendente para a turma vigente do
+ * aluno (periodo de matricula aberto). Correcao para origem defasada apos
+ * transferencia manual. So age em lote ativo + item pendente + aluno ativo
+ * com periodo aberto; se o aluno ja esta na turma de destino, orienta a
+ * retirada do item em vez de atualizar.
+ */
+export async function atualizarOrigemItemLote(
+  loteId: string,
+  alunoId: string,
+  tenantId: string,
+): Promise<ResultadoAtualizacaoOrigemItemLote> {
+  // 1. Bloqueio por lote: le o status atual (sem filtrar) para detectar
+  //    concorrencia com aplicacao/cancelamento simultaneos.
+  const { data: lote, error: loteError } = await supabase
+    .from(LOTE_TABLE)
+    .select('status')
+    .eq('id', loteId)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+
+  if (loteError) throw new AppError('Erro ao buscar lote', 500);
+  if (!lote) throw new AppError('Lote nao encontrado', 404);
+  if (!STATUS_ATIVOS.includes(lote.status as string)) {
+    throw new AppError('Lote nao esta disponível para modificacao (ja aplicado, cancelado ou em processo)', 400);
+  }
+
+  // 2. Item pendente do aluno informado.
+  const { data: item, error: itemError } = await supabase
+    .from(ITEM_TABLE)
+    .select('id, turma_destino')
+    .eq('lote_id', loteId)
+    .eq('aluno_id', alunoId)
+    .eq('status', 'pendente')
+    .maybeSingle();
+
+  if (itemError) throw new AppError('Erro ao buscar item do lote', 500);
+  if (!item) throw new AppError('Item nao encontrado ou nao esta pendente', 404);
+
+  // 3. Aluno ativo (excluido nao tem periodo aberto — orienta a retirada).
+  const { data: aluno, error: alunoError } = await supabase
+    .from('alunos')
+    .select('id, ativo')
+    .eq('id', alunoId)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+
+  if (alunoError) throw new AppError('Erro ao buscar aluno', 500);
+  if (!aluno) throw new AppError('Aluno nao encontrado', 404);
+  if (aluno.ativo === false) {
+    throw new AppError('Aluno excluido — retire o item do lote', 400);
+  }
+
+  // 4. Periodo de matricula aberto: e a turma que a RPC valida contra a origem.
+  const { data: periodo, error: periodoError } = await supabase
+    .from('enrollment_period')
+    .select('turma_id')
+    .eq('aluno_id', alunoId)
+    .eq('tenant_id', tenantId)
+    .is('data_fim', null)
+    .order('data_inicio', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (periodoError) throw new AppError('Erro ao buscar periodo de matricula', 500);
+  if (!periodo?.turma_id) {
+    throw new AppError('Aluno sem periodo de matricula ativo — retire o item do lote', 400);
+  }
+  if (periodo.turma_id === item.turma_destino) {
+    throw new AppError('Aluno ja esta na turma de destino — retire o item do lote', 400);
+  }
+
+  // 5. Atualiza a origem para a turma vigente do periodo aberto.
+  const { error: updateError } = await supabase
+    .from(ITEM_TABLE)
+    .update({ turma_origem: periodo.turma_id })
+    .eq('id', item.id)
+    .eq('status', 'pendente');
+
+  if (updateError) throw new AppError('Erro ao atualizar origem do item', 500);
+
+  return { turma_origem: periodo.turma_id };
+}
+
 export async function cancelarLote(
   loteId: string,
   tenantId: string,

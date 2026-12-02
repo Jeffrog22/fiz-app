@@ -20,6 +20,10 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 AS $$
+-- Resolve referências ambíguas (colunas homônimas das tabelas vs OUT params
+-- item_id/aluno_id/status/erro_mensagem) em favor da COLUNA. As referências
+-- já estão qualificadas; este pragma é proteção contra futuras edições.
+#variable_conflict use_column
 DECLARE
   v_tenant_id TEXT;
   v_data_efetiva DATE;
@@ -161,7 +165,7 @@ BEGIN
     SET nivel = v_nivel_turma_novo
     WHERE tenant_id = v_tenant_id
       AND data_fim IS NULL
-      AND aluno_id IN (
+      AND enrollment_period.aluno_id IN (
         SELECT a.id FROM alunos a
         WHERE a.tenant_id = v_tenant_id AND a.turma_id = v_turma_destino
       );
@@ -187,7 +191,7 @@ BEGIN
     -- Revalida a origem do aluno: o periodo ativo deve ter a turma programada como origem
     SELECT turma_id INTO v_origem_atual
     FROM enrollment_period
-    WHERE aluno_id = v_item.aluno_id
+    WHERE enrollment_period.aluno_id = v_item.aluno_id
       AND tenant_id = v_tenant_id
       AND data_fim IS NULL
     ORDER BY data_inicio DESC
@@ -222,19 +226,19 @@ BEGIN
 
     -- Saidas da turma destino neste lote (ja processados neste mesmo lote)
     SELECT COUNT(*) INTO v_saidas_destino
-    FROM transferencia_lote_item
-    WHERE lote_id = p_lote_id
-      AND turma_origem = v_item.turma_destino
-      AND status = 'aplicado'
-      AND id <> v_item.id;
+    FROM transferencia_lote_item li
+    WHERE li.lote_id = p_lote_id
+      AND li.turma_origem = v_item.turma_destino
+      AND li.status = 'aplicado'
+      AND li.id <> v_item.id;
 
     -- Entradas na turma destino neste lote (ja processados neste mesmo lote)
     SELECT COUNT(*) INTO v_entradas_destino
-    FROM transferencia_lote_item
-    WHERE lote_id = p_lote_id
-      AND turma_destino = v_item.turma_destino
-      AND status = 'aplicado'
-      AND id <> v_item.id;
+    FROM transferencia_lote_item li
+    WHERE li.lote_id = p_lote_id
+      AND li.turma_destino = v_item.turma_destino
+      AND li.status = 'aplicado'
+      AND li.id <> v_item.id;
 
     -- O item atual entra na turma destino: conta mais 1
     v_entradas_destino := v_entradas_destino + 1;
@@ -277,11 +281,14 @@ BEGIN
     WHERE id = v_item.aluno_id
       AND tenant_id = v_tenant_id;
 
-    -- Fecha o periodo ativo anterior no dia anterior a data efetiva
+    -- Fecha o periodo ativo anterior no dia anterior a data efetiva.
+    -- GREATEST: se o periodo comecou na data efetiva (transferencia manual
+    -- feita no mesmo dia), ele fecha no proprio inicio (periodo de um dia)
+    -- em vez de uma data anterior ao inicio (periodo invertido).
     UPDATE enrollment_period
-    SET data_fim = (v_data_efetiva - INTERVAL '1 day')::date,
+    SET data_fim = GREATEST(enrollment_period.data_inicio, (v_data_efetiva - INTERVAL '1 day')::date),
         motivo = 'transferencia'
-    WHERE aluno_id = v_item.aluno_id
+    WHERE enrollment_period.aluno_id = v_item.aluno_id
       AND tenant_id = v_tenant_id
       AND data_fim IS NULL;
 
