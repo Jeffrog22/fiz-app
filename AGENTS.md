@@ -1,4 +1,4 @@
-<!-- última-sessão: 2026-12-02 — Transferência de nível: RPC corrigida (pragma + GREATEST) + atualizar origem de itens → v3.10.0 -->
+<!-- última-sessão: 2026-12-02 — Fix RPC aplicar lote: EXECUTE não altera FOUND (GET DIAGNOSTICS) → v3.10.1 -->
 # AGENTS.md — Histórico Completo do Projeto
 
 ## Regras de Ouro
@@ -3840,3 +3840,34 @@ Regras:
 - **Usuário**: re-executar a 037 no Supabase SQL Editor (CREATE OR REPLACE, seguro) e fazer deploy backend + frontend
 - **Usuário no app**: retirar 7 itens (6 excluídos: Daniel/Suzana/Nayla/Pedro/Alice/João + Ana Clara já-no-destino) → atualizar origem de Laura/Luisa/Mateus → aplicar os lotes
 - 12 itens não corrigidos antes de aplicar viram `conflito` permanente (sem retry) e o lote fecha como `aplicado`
+
+---
+
+## Sessão: 02/12/2026 — Fix RPC aplicar lote: `EXECUTE` não altera `FOUND` → v3.10.1
+
+### O que foi feito
+- **Bug reportado**: clicar em "Aprovar e aplicar" num lote **`programado`** (destino `dantq03`, Joaquim `jeftq05 → dantq03`, data efetiva 01/12/2026) retornava `Erro ao aplicar lote: Lote nao esta disponivel para aplicacao (ja aplicado, cancelado ou em processo)` — mesma mensagem de rejeição usada para lotes já aplicados/cancelados
+- **Diagnóstico (2 provas)**:
+  1. **Banco (REST read-only)**: lote `7912ca4d-3dd2-4e16-8621-a6c0780a1152` está realmente `status='programado'` com 1 item `pendente` — o pre-check do `aplicarLote` (mensagem diferente: `'Lote ja foi aplicado...'`) **passou**, então o erro vinha da RPC; as 39 outras linhas são `cancelado` (lotes descartados pelo usuário) e há 5 `programado`
+  2. **Documentação PostgreSQL §41.5.5**: *"Note in particular that **EXECUTE changes the output of GET DIAGNOSTICS, but does not change FOUND**"* — `FOUND` nasce `false` em toda chamada de função e o `EXECUTE ... INTO` (linhas 60/74 da 037) **nunca o altera** → `IF NOT FOUND` (linha 85) disparava **incondicionalmente**, mesmo com o `UPDATE` afetando 1 linha
+- **Por que só apareceu agora**: a versão anterior (`824beb8`) usava `UPDATE` **direto** (que *seta* `FOUND` corretamente) mas morria antes com `column reference "status" is ambiguous`; a migration 037 v3.10.0 (pragma + qualificações) corrigiu a ambiguidade e **revelou** essa segunda falha, que já existia desde que o `UPDATE` foi envolvido em `EXECUTE`
+- **Correção (migration 037, único `IF NOT FOUND` de todas as migrations)**: `GET DIAGNOSTICS v_rows_affected = ROW_COUNT` + `IF v_rows_affected = 0 THEN RAISE ...` — `v_rows_affected` já estava declarado (linha 32) e sem uso; `GET DIAGNOSTICS` é o mecanismo documentado que **funciona** com `EXECUTE`
+- **Evidência de que a v3.10.0 já rodou no Supabase**: a mensagem do usuário é sem acento (`disponivel`, como no arquivo novo), enquanto a versão `824beb8` tinha `disponível`
+
+### Decisões
+- Manter o `EXECUTE` (não voltar ao `UPDATE` direto): ele é necessário para as duas variantes de colunas (com/sem `mudar_nivel_turma`, checado via `information_schema`) e já é a forma à prova de ambiguidade — o fix é só no mecanismo de leitura do resultado
+- `GET DIAGNOSTICS` em vez de checar `v_status_lote IS NULL`: ROW_COUNT é o indicador semântico correto ("afetou 0 linhas") e não depende do valor retornado
+- Escopo: **só a migration 037** — service, controller e frontend inalterados (o pre-check do service já estava correto)
+
+### Arquivos
+- `backend/src/migrations/037_apply_transferencia_lote_fn.sql` (`IF NOT FOUND` → `GET DIAGNOSTICS ... ROW_COUNT`, +comentário do motivo)
+- `CHANGELOG.md` (v3.10.1), `AGENTS.md` (esta sessão)
+
+### Typecheck / Testes
+- Backend: 0 erros (`tsc --noEmit`) · **206/206** testes (jest) — nota: os testes **mockam** a RPC (`transferenciaLoteService.test.ts:119`), então não exercitam o SQL real; a validação é pelo manual do PostgreSQL
+- Frontend inalterado; sem migration nova (edição da 037 existente)
+
+### Pendências / riscos conhecidos
+- **Usuário**: re-executar a 037 no Supabase SQL Editor (CREATE OR REPLACE, seguro) — **sem isso o fix não vale em produção**
+- Depois: aplicar os lotes `programado` (data efetiva 01/12 já vencida → liberados)
+- Observação de dados (fora do escopo): existem 3 lotes `cancelado` de `dantq03` com itens ainda `pendente` e um item com `turma_origem = turma_destino` (`dantq03`) — resíduos de tentativas anteriores, inofensivos pois lotes cancelados nunca são aplicados

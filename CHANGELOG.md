@@ -1,5 +1,13 @@
 # Changelog - Fiz! App
 
+## [v3.10.1] - 2026-12-02
+### Fix
+- **RPC `aplicar_transferencia_lote` sempre recusava o lote** (`Lote nao esta disponivel para aplicacao` mesmo com status `programado`)
+  - Causa raiz: `EXECUTE ... INTO` **não altera** a variável `FOUND` (PostgreSQL, manual §41.5.5) — `FOUND` nasce `false` em toda chamada, então o `IF NOT FOUND` disparava incondicionalmente após o `UPDATE` dinâmico
+  - O bug era mascarado pelo erro `column reference "status" is ambiguous` (que estourava antes); a migration 037 v3.10.0 corrigiu a ambiguidade e revelou esta segunda falha
+  - Correção: ler o resultado via `GET DIAGNOSTICS v_rows_affected = ROW_COUNT` (mecanismo documentado que funciona com `EXECUTE`) e checar `= 0`
+  - **Re-executar a migration 037 no Supabase SQL Editor** para o fix valer em produção
+
 ## [v3.10.0] - 2026-12-02
 ### Feat
 - **Transferência de nível: correção de itens desatualizados no app**

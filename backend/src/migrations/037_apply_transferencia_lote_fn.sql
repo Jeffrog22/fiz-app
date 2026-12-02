@@ -82,7 +82,10 @@ BEGIN
     USING p_lote_id;
   END IF;
 
-  IF NOT FOUND THEN
+  -- EXECUTE nao altera FOUND (PostgreSQL, 41.5.5): FOUND permanece false desde
+  -- o inicio da chamada. O resultado do UPDATE dinamico e lido via DIAGNOSTICS.
+  GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
+  IF v_rows_affected = 0 THEN
     RAISE EXCEPTION 'Lote nao esta disponivel para aplicacao (ja aplicado, cancelado ou em processo)';
   END IF;
 
