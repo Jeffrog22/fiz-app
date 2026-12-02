@@ -88,7 +88,6 @@ const Chamadas: React.FC = () => {
   const urlTurma = searchParams.get('turma') || '';
   const urlAluno = searchParams.get('aluno') || '';
   const [alunoDestacado, setAlunoDestacado] = useState<string | undefined>(urlAluno || undefined);
-  const aplicadoUrlRef = useRef<string | null>(null);
   const suprimeResetIndiceRef = useRef(false);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -270,10 +269,11 @@ const Chamadas: React.FC = () => {
 
   useEffect(() => {
     if (!urlTurma) return;
-    if (aplicadoUrlRef.current === urlTurma) return;
     const turma = turmas.find((t) => t.grupo_id === urlTurma);
     if (!turma) return;
-    aplicadoUrlRef.current = urlTurma;
+    // Sempre aplica o índice e o aluno destacado quando a turma da URL é encontrada,
+    // mesmo que a mesma turma já tenha sido processada antes (evita abrir o índice 0/1
+    // em vez da aula correta do aluno).
     suprimeResetIndiceRef.current = true;
     setProfessorId(turma.professor_id || '');
     setLabelSelecionada(turma.label || '');

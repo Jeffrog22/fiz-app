@@ -3932,3 +3932,25 @@ Regras:
 
 ### Pendências / riscos conhecidos
 - Execução das migrations 037/039 no Supabase (pendência do usuário da sessão v3.10.2) continua em aberto — não afeta esta correção
+
+---
+
+## Sessão: 02/12/2026 — Duplo clique aluno abre a aula correta → v3.10.4
+
+### O que foi feito
+- **Duplo clique no aluno na página Alunos agora abre a aula correta do aluno (não a primeira do dia)**
+  - O efeito que aplica o índice da turma da URL em `frontend/src/pages/Chamadas.tsx` (L271-287) voltou cedo quando `aplicadoUrlRef` já tinha o valor, pulando a definição do índice e do aluno destacado — abria o índice 0/1 em vez da aula do aluno
+  - Removida a guarda antecipada (`if (aplicadoUrlRef.current === urlTurma) return;`): o índice e `alunoDestacado` são sempre aplicados quando a turma da URL é encontrada
+  - Removida a variável órfã `aplicadoUrlRef`
+
+### Decisões
+- Sempre aplicar índice + `alunoDestacado` quando a turma da URL for encontrada, mesmo que a mesma turma já tenha sido processada antes
+- `suprimeResetIndiceRef` mantido para evitar o reset de índice no efeito seguinte (L312-319)
+
+### Arquivos
+- `frontend/src/pages/Chamadas.tsx` (efeito de aplicação da URL: remove guarda antecipada + remove `aplicadoUrlRef`)
+- `CHANGELOG.md` (v3.10.4), `AGENTS.md` (esta sessão)
+
+### Typecheck / Testes
+- Frontend: 0 erros (`tsc --noEmit`) · **165/165** testes (vitest) · `npm run build` limpo
+- Backend inalterado; sem migration

@@ -1,5 +1,12 @@
 # Changelog - Fiz! App
 
+## [v3.10.4] - 2026-12-02
+### Fix
+- **Duplo clique no aluno na página Alunos agora abre a aula correta do aluno** (não a primeira do dia)
+  - O efeito que aplica o índice da turma da URL em `Chamadas.tsx` voltou cedo quando `aplicadoUrlRef` já tinha o valor, pulando a definição do índice e do aluno destacado — abria o índice 0/1 em vez da aula do aluno
+  - Removida a guarda antecipada: o índice e `alunoDestacado` são sempre aplicados quando a turma da URL é encontrada
+  - Removida a variável órfã `aplicadoUrlRef`
+
 ## [v3.10.3] - 2026-12-02
 ### Fix
 - **Duplo clique no aluno na página Alunos leva à chamada correspondente** (`onDoubleClick` nativo na `<tr>`: navega para `/chamadas?turma=…&aluno=…`; clique único mantém a edição do modal; não navega em modos de seleção/alocação/rematrícula nem para visitante; aluno sem turma mostra toast)
